@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -47,10 +48,45 @@ public class MainActivity extends Activity {
             if (r == TextToSpeech.SUCCESS) {
                 int languageResult = tts.setLanguage(new Locale("bn", "BD"));
                 bengaliTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE;
-                if (!bengaliTtsAvailable) runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech voice data থেকে Bengali voice ইনস্টল করুন।"));
+                if (bengaliTtsAvailable) {
+                    Voice female = findFemaleBengaliVoice();
+                    if (female != null && tts.setVoice(female) == TextToSpeech.SUCCESS) {
+                        tts.setSpeechRate(0.92f);
+                        tts.setPitch(1.08f);
+                        runOnUiThread(() -> addLine("ARCHER", "বাংলা Female voice selected: " + female.getName()));
+                    } else {
+                        runOnUiThread(() -> addLine("ARCHER", "এই TTS engine-এ আলাদা Bengali Female voice পাওয়া যায়নি। Google Speech Services-এর Bengali voice list পরীক্ষা করুন; অ্যাপ আর নিজে থেকে male voice বেছে নেবে না।"));
+                    }
+                } else runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech voice data থেকে Bengali voice ইনস্টল করুন।"));
             } else runOnUiThread(() -> addLine("ARCHER", "বাংলা Text-to-speech চালু করা যায়নি। Android TTS engine পরীক্ষা করুন।"));
         });
         buildUi();
+    }
+
+    // Pick an explicitly female-labelled Bengali voice exposed by the installed TTS engine.
+    // Android does not expose a universal gender flag, so inspect engine voice identifiers.
+    private Voice findFemaleBengaliVoice() {
+        if (android.os.Build.VERSION.SDK_INT < 21 || tts == null) return null;
+        try {
+            Set<Voice> voices = tts.getVoices();
+            if (voices == null) return null;
+            Voice best = null;
+            int bestScore = Integer.MIN_VALUE;
+            for (Voice voice : voices) {
+                Locale locale = voice.getLocale();
+                if (locale == null || !"bn".equalsIgnoreCase(locale.getLanguage())) continue;
+                String name = voice.getName() == null ? "" : voice.getName().toLowerCase(Locale.US);
+                boolean femaleLabel = name.contains("female") || name.contains("woman")
+                        || name.contains("fem") || name.contains("-bnf") || name.contains("_bnf");
+                if (!femaleLabel) continue;
+                int score = 0;
+                if ("BD".equalsIgnoreCase(locale.getCountry())) score += 10;
+                if (!voice.isNetworkConnectionRequired()) score += 2;
+                score += voice.getQuality();
+                if (score > bestScore) { best = voice; bestScore = score; }
+            }
+            return best;
+        } catch (Exception ignored) { return null; }
     }
 
     private GradientDrawable bg(int color, int stroke) {
