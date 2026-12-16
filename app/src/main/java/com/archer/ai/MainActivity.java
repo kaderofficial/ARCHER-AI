@@ -213,6 +213,13 @@ public class MainActivity extends Activity {
         voice.setOnClickListener(v -> startVoice());
         setup.setOnClickListener(v -> showKeyDialog());
 
+        Button apps = makeButton("▦  MY INSTALLED APPS");
+        apps.setBackground(gradient(Color.rgb(12, 65, 77), Color.rgb(8, 37, 55), Color.rgb(44, 192, 240)));
+        LinearLayout.LayoutParams appsParams = new LinearLayout.LayoutParams(-1, 44);
+        appsParams.setMargins(0, 0, 0, 8);
+        root.addView(apps, appsParams);
+        apps.setOnClickListener(v -> showInstalledAppsDialog());
+
         TextView chatHeading = label("  CONVERSATION", 10, Color.rgb(183, 174, 229));
         chatHeading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         root.addView(chatHeading, new LinearLayout.LayoutParams(-1, 24));
@@ -317,12 +324,98 @@ public class MainActivity extends Activity {
     private void handle(String command) {
         addLine("YOU",command); String c=command.toLowerCase(Locale.US); String answer=null;
         if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="হ্যালো! আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
+        else if (isOpenAppCommand(c)) { String appName = extractAppName(c); if (appName.isEmpty()) { showInstalledAppsDialog(); answer="আপনার ইনস্টল করা অ্যাপগুলোর তালিকা খুলেছি।"; } else { openInstalledApp(appName); return; } }
         else if(c.contains("time")) answer="এখন সময় "+new java.text.SimpleDateFormat("hটা mmমিনিট",new Locale("bn","BD")).format(new Date())+"।";
         else if(c.equals("open settings")||c.equals("open android settings")) {
             answer="অ্যান্ড্রয়েড সেটিংস খুলছি।"; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
         } else if(c.equals("clear chat")) { log.removeAllViews(); while(history.length()>0) history.remove(0); answer="চ্যাট পরিষ্কার করা হয়েছে। নতুন কথোপকথন শুরু করুন।"; }
         if(answer!=null){addLine("ARCHER",answer);speak(answer);} else askGemini(command);
     }
+
+    // Show only launchable apps visible through the narrow launcher-intent query in the manifest.
+    private List<android.content.pm.ResolveInfo> getLaunchableApps() {
+        Intent query = new Intent(Intent.ACTION_MAIN);
+        query.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<android.content.pm.ResolveInfo> apps = getPackageManager().queryIntentActivities(query, 0);
+        Collections.sort(apps, (a, b) -> String.valueOf(a.loadLabel(getPackageManager()))
+                .compareToIgnoreCase(String.valueOf(b.loadLabel(getPackageManager()))));
+        return apps;
+    }
+
+    private void showInstalledAppsDialog() {
+        List<android.content.pm.ResolveInfo> apps = getLaunchableApps();
+        ArrayList<String> labels = new ArrayList<>();
+        ArrayList<String> packages = new ArrayList<>();
+        for (android.content.pm.ResolveInfo info : apps) {
+            String pkg = info.activityInfo.packageName;
+            if (getPackageName().equals(pkg)) continue;
+            labels.add(String.valueOf(info.loadLabel(getPackageManager())));
+            packages.add(pkg);
+        }
+        if (labels.isEmpty()) {
+            addLine("ARCHER", "খোলার মতো অন্য কোনো ইনস্টল করা অ্যাপ পাওয়া যায়নি।");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("আপনার ইনস্টল করা অ্যাপ")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> launchPackage(packages.get(which)))
+                .setNegativeButton("CLOSE", null).show();
+    }
+
+    private boolean isOpenAppCommand(String c) {
+        return c.startsWith("open ") || c.startsWith("launch ")
+                || c.startsWith("ওপেন ") || c.startsWith("খোলো ")
+                || c.startsWith("খুলে দাও ") || c.startsWith("চালু কর ")
+                || c.startsWith("অ্যাপ খোলো ") || c.equals("open app")
+                || c.equals("show apps") || c.equals("আমার অ্যাপ দেখাও")
+                || c.equals("ইনস্টল করা অ্যাপ দেখাও");
+    }
+
+    private String extractAppName(String c) {
+        String[] prefixes = {"open app ", "open ", "launch ", "ওপেন ",
+                "খুলে দাও ", "খোলো ", "চালু কর ", "অ্যাপ খোলো "};
+        for (String prefix : prefixes) if (c.startsWith(prefix)) return c.substring(prefix.length()).trim();
+        return "";
+    }
+
+    private void openInstalledApp(String requested) {
+        List<android.content.pm.ResolveInfo> apps = getLaunchableApps();
+        ArrayList<android.content.pm.ResolveInfo> matches = new ArrayList<>();
+        String q = requested.toLowerCase(Locale.ROOT).trim();
+        for (android.content.pm.ResolveInfo info : apps) {
+            if (getPackageName().equals(info.activityInfo.packageName)) continue;
+            String label = String.valueOf(info.loadLabel(getPackageManager())).toLowerCase(Locale.ROOT);
+            String pkg = info.activityInfo.packageName.toLowerCase(Locale.ROOT);
+            if (label.equals(q) || pkg.equals(q)) { matches.clear(); matches.add(info); break; }
+            if (label.startsWith(q) || label.contains(q) || pkg.contains(q)) matches.add(info);
+        }
+        if (matches.isEmpty()) {
+            addLine("ARCHER", "‘" + requested + "’ নামে কোনো খোলারযোগ্য ইনস্টল করা অ্যাপ পাইনি। MY INSTALLED APPS চাপুন।");
+            return;
+        }
+        if (matches.size() == 1) {
+            String label = String.valueOf(matches.get(0).loadLabel(getPackageManager()));
+            launchPackage(matches.get(0).activityInfo.packageName);
+            addLine("ARCHER", label + " খুলছি।");
+            return;
+        }
+        String[] labels = new String[matches.size()];
+        for (int i = 0; i < matches.size(); i++) labels[i] = String.valueOf(matches.get(i).loadLabel(getPackageManager()));
+        new AlertDialog.Builder(this).setTitle("কোন অ্যাপটি খুলব?")
+                .setItems(labels, (d, which) -> launchPackage(matches.get(which).activityInfo.packageName))
+                .setNegativeButton("CANCEL", null).show();
+    }
+
+    private void launchPackage(String packageName) {
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null) { addLine("ARCHER", "এই অ্যাপটির launcher activity পাওয়া যায়নি।"); return; }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+        } catch (Exception e) {
+            addLine("ARCHER", "অ্যাপ খোলা যায়নি: " + e.getMessage());
+        }
+    }
+
     private void speak(String s) {
         if (tts != null) {
             if (bengaliTtsAvailable) tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "archer_reply");
