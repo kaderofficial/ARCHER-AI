@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.UtteranceProgressListener;
 import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
@@ -48,9 +49,10 @@ public class MainActivity extends Activity {
     private boolean bengaliTtsAvailable = false;
     private boolean autoListenEnabled = true;
     private boolean recognizerActive = false;
+    private boolean speechOutputActive = false;
     private SpeechRecognizer speechRecognizer;
     private final Handler voiceHandler = new Handler(Looper.getMainLooper());
-    private final Runnable restartVoice = () -> { if (autoListenEnabled && !isFinishing() && !recognizerActive) launchSpeech(); };
+    private final Runnable restartVoice = () -> { if (autoListenEnabled && !isFinishing() && !recognizerActive && !speechOutputActive) launchSpeech(); };
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
 
@@ -475,7 +477,7 @@ public class MainActivity extends Activity {
     }
     private void scheduleVoiceRestart() {
         voiceHandler.removeCallbacks(restartVoice);
-        if (autoListenEnabled && !isFinishing()) voiceHandler.postDelayed(restartVoice, 2800L);
+        if (autoListenEnabled && !isFinishing() && !speechOutputActive) voiceHandler.postDelayed(restartVoice, 2800L);
     }
 
     @Override protected void onResume() {
@@ -626,10 +628,36 @@ public class MainActivity extends Activity {
 
     private void speak(String s) {
         if (tts != null) {
-            if (bengaliTtsAvailable) tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "archer_reply");
-            else {
+            if (bengaliTtsAvailable) {
+                // Pause recognition while ARCHER speaks to prevent speaker-to-mic echo.
+                speechOutputActive = true;
+                voiceHandler.removeCallbacks(restartVoice);
+                if (speechRecognizer != null && recognizerActive) {
+                    try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+                    recognizerActive = false;
+                }
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) {}
+                    @Override public void onDone(String utteranceId) {
+                        runOnUiThread(() -> {
+                            speechOutputActive = false;
+                            scheduleVoiceRestart();
+                        });
+                    }
+                    @Override public void onError(String utteranceId) {
+                        runOnUiThread(() -> {
+                            speechOutputActive = false;
+                            scheduleVoiceRestart();
+                        });
+                    }
+                });
+                int result = tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "archer_reply");
+                if (result == TextToSpeech.ERROR) {
+                    speechOutputActive = false;
+                    scheduleVoiceRestart();
+                }
+            } else {
                 addLine("ARCHER", "বাংলা ভয়েস পাওয়া যাচ্ছে না। Android-এর Text-to-speech সেটিংসে Bengali voice data ইনস্টল করুন।");
-                try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); } catch (Exception ignored) {}
             }
         }
     }
