@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
         creditText.setGravity(Gravity.CENTER_VERTICAL);
         TextView creditTitle = label("DEVELOPED BY", 9, Color.rgb(151, 151, 194));
         creditTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        TextView creditName = label("ABDUL KADIR", 15, Color.rgb(226, 220, 255));
+        TextView creditName = label("ABDUL KADER", 15, Color.rgb(226, 220, 255));
         creditName.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
         creditName.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         creditText.addView(creditTitle);
