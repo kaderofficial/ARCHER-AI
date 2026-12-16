@@ -8,7 +8,7 @@
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.tts" />
     </queries>
-    <application android:allowBackup="false" android:label="ARCHER AI"
+    <application android:allowBackup="false" android:icon="@drawable/ic_archer_launcher" android:roundIcon="@drawable/ic_archer_launcher" android:label="ARCHER AI"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
