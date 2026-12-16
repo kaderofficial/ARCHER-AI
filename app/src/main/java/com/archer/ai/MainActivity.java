@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
@@ -42,6 +44,10 @@ public class MainActivity extends Activity {
     private Button send;
     private SharedPreferences prefs;
     private boolean bengaliTtsAvailable = false;
+    private boolean autoListenEnabled = true;
+    private boolean recognizerActive = false;
+    private final Handler voiceHandler = new Handler(Looper.getMainLooper());
+    private final Runnable restartVoice = () -> { if (autoListenEnabled && !isFinishing() && !recognizerActive) launchSpeech(); };
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
 
@@ -67,6 +73,14 @@ public class MainActivity extends Activity {
             } else runOnUiThread(() -> addLine("ARCHER", "বাংলা Text-to-speech চালু করা যায়নি। Android TTS engine পরীক্ষা করুন।"));
         });
         buildUi();
+        status.post(() -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startAutoVoice();
+            } else {
+                addLine("ARCHER", "স্বয়ংক্রিয় ভয়েস চালু করতে Microphone permission দিন।");
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+            }
+        });
     }
 
     // Restore the previously selected Bengali female voice; otherwise select and save one.
@@ -266,20 +280,11 @@ public class MainActivity extends Activity {
         status.setBackground(bg(Color.rgb(12, 28, 43), Color.rgb(39, 94, 112)));
         root.addView(status, new LinearLayout.LayoutParams(-1, 30));
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER);
-        Button voice = makeButton("🎙  TALK TO ARCHER");
         Button setup = makeButton("⚙  AI SETUP");
-        voice.setBackground(gradient(Color.rgb(89, 68, 194), Color.rgb(43, 35, 112), Color.rgb(130, 111, 255)));
         setup.setBackground(gradient(Color.rgb(35, 42, 83), Color.rgb(18, 23, 51), Color.rgb(76, 85, 145)));
-        actions.addView(voice, new LinearLayout.LayoutParams(0, 48, 1));
-        LinearLayout.LayoutParams setupParams = new LinearLayout.LayoutParams(0, 48, 1);
-        setupParams.setMargins(8, 0, 0, 0);
-        actions.addView(setup, setupParams);
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, 48);
-        actionsParams.setMargins(0, 8, 0, 8);
-        root.addView(actions, actionsParams);
-        voice.setOnClickListener(v -> startVoice());
+        LinearLayout.LayoutParams setupParams = new LinearLayout.LayoutParams(-1, 46);
+        setupParams.setMargins(0, 8, 0, 8);
+        root.addView(setup, setupParams);
         setup.setOnClickListener(v -> showKeyDialog());
 
         Button apps = makeButton("▦  MY INSTALLED APPS");
@@ -392,13 +397,16 @@ public class MainActivity extends Activity {
             }).setNegativeButton("CANCEL",null).show();
     }
     private void sendTyped() { String s=input.getText().toString().trim(); if(!s.isEmpty()){input.setText("");handle(s);} }
-    private void startVoice() {
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},REQ_AUDIO); return;
+    private void startAutoVoice() {
+        autoListenEnabled = true;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+            return;
         }
         launchSpeech();
     }
     private void launchSpeech() {
+        if (!autoListenEnabled || recognizerActive || isFinishing()) return;
         Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
@@ -407,20 +415,46 @@ public class MainActivity extends Activity {
             Intent google=new Intent(i); google.setPackage("com.google.android.googlequicksearchbox");
             Intent launch=google.resolveActivity(getPackageManager())!=null?google:i;
             if(launch.resolveActivity(getPackageManager())==null){addLine("ARCHER","No speech recognition service found.");return;}
-            status.setText("WAITING FOR VOICE..."); startActivityForResult(launch,REQ_SPEECH);
-        } catch(Exception e){addLine("ARCHER","Voice error: "+e.getMessage());}
+            status.setText("🎙  ARCHER IS LISTENING...");
+            recognizerActive = true;
+            startActivityForResult(launch,REQ_SPEECH);
+        } catch(Exception e){recognizerActive = false; addLine("ARCHER","Voice error: "+e.getMessage()); scheduleVoiceRestart();}
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
         super.onRequestPermissionsResult(r,p,g);
-        if(r==REQ_AUDIO){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)launchSpeech();else addLine("ARCHER","Microphone permission is required.");}
+        if(r==REQ_AUDIO){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)startAutoVoice();else { autoListenEnabled = false; addLine("ARCHER","Microphone permission না দিলে auto voice চালু হবে না। Android Settings থেকে permission দিন।"); }}
     }
     @Override protected void onActivityResult(int r,int result,Intent data) {
-        super.onActivityResult(r,result,data); status.setText("SYSTEM ONLINE  •  READY");
-        if(r==REQ_SPEECH&&result==RESULT_OK&&data!=null){
-            ArrayList<String> matches=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if(matches!=null&&!matches.isEmpty())handle(matches.get(0));else addLine("ARCHER","No speech recognized.");
+        super.onActivityResult(r,result,data);
+        if (r == REQ_SPEECH) {
+            recognizerActive = false;
+            status.setText("SYSTEM ONLINE  •  READY");
+            if (result == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (matches != null && !matches.isEmpty()) handle(matches.get(0));
+                else addLine("ARCHER", "কথা বুঝতে পারিনি। আবার বলুন।");
+            }
+            scheduleVoiceRestart();
         }
     }
+    private void scheduleVoiceRestart() {
+        voiceHandler.removeCallbacks(restartVoice);
+        if (autoListenEnabled && !isFinishing()) voiceHandler.postDelayed(restartVoice, 2800L);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (autoListenEnabled && !recognizerActive && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            voiceHandler.removeCallbacks(restartVoice);
+            voiceHandler.postDelayed(restartVoice, 700L);
+        }
+    }
+
+    @Override protected void onPause() {
+        voiceHandler.removeCallbacks(restartVoice);
+        super.onPause();
+    }
+
     private void handle(String command) {
         addLine("YOU",command); String c=command.toLowerCase(Locale.US); String answer=null;
         if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="হ্যালো! আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
@@ -597,5 +631,5 @@ public class MainActivity extends Activity {
             finally{if(conn!=null)conn.disconnect();}
         });
     }
-    @Override protected void onDestroy(){worker.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override protected void onDestroy(){autoListenEnabled=false;voiceHandler.removeCallbacksAndMessages(null);worker.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
 }
