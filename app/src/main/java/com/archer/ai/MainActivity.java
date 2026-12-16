@@ -1,6 +1,8 @@
 package com.archer.ai;
 
 import android.Manifest;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -102,37 +104,126 @@ public class MainActivity extends Activity {
         b.setTextSize(12); b.setBackground(bg(Color.rgb(10,48,76), Color.rgb(44,192,240))); return b;
     }
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this); root.setOrientation(1);
-        root.setPadding(18,20,18,14); root.setBackgroundColor(Color.rgb(4,10,24)); setContentView(root);
-        TextView brand = label("A R C H E R   A I",22,Color.rgb(91,220,255));
-        brand.setTypeface(Typeface.DEFAULT_BOLD); root.addView(brand,new LinearLayout.LayoutParams(-1,48));
-        root.addView(label("FREE-TIER PERSONAL AI ASSISTANT",10,Color.LTGRAY),new LinearLayout.LayoutParams(-1,24));
-        TextView orb = label("A",48,Color.WHITE); orb.setTypeface(Typeface.DEFAULT_BOLD);
-        orb.setBackground(bg(Color.rgb(9,42,73),Color.rgb(48,206,255)));
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(118,118); op.gravity=Gravity.CENTER; op.setMargins(0,12,0,8); root.addView(orb,op);
-        status = label("SYSTEM ONLINE  •  READY",12,Color.rgb(87,235,190));
-        root.addView(status,new LinearLayout.LayoutParams(-1,30));
-        ScrollView scroll = new ScrollView(this); log = new LinearLayout(this); log.setOrientation(1);
-        log.setPadding(10,10,10,10); log.setBackground(bg(Color.rgb(8,20,38),Color.rgb(25,88,125)));
-        scroll.addView(log); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1,0,1);
-        sp.setMargins(0,10,0,10); root.addView(scroll,sp);
-        addLine("ARCHER","Online. Voice, local commands and optional free-tier Gemini chat are ready.");
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(1);
+        root.setPadding(16, 12, 16, 10);
+        root.setBackgroundColor(Color.rgb(3, 9, 22));
+        setContentView(root);
+
+        TextView brand = label("A R C H E R   //   A I", 22, Color.rgb(75, 225, 255));
+        brand.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        root.addView(brand, new LinearLayout.LayoutParams(-1, 42));
+        root.addView(label("CYBER COMMAND CENTER  •  PERSONAL AI", 10, Color.rgb(130, 190, 215)),
+                new LinearLayout.LayoutParams(-1, 22));
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(1);
+        hero.setGravity(Gravity.CENTER);
+        GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(5, 29, 53), Color.rgb(3, 12, 29)});
+        heroBg.setCornerRadius(28);
+        heroBg.setStroke(1, Color.rgb(20, 115, 155));
+        hero.setBackground(heroBg);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, 142);
+        hp.setMargins(0, 8, 0, 8);
+        root.addView(hero, hp);
+
+        TextView orb = label("A", 44, Color.WHITE);
+        orb.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        GradientDrawable orbBg = new GradientDrawable();
+        orbBg.setShape(GradientDrawable.OVAL);
+        orbBg.setColor(Color.rgb(7, 55, 83));
+        orbBg.setStroke(3, Color.rgb(55, 225, 255));
+        orb.setBackground(orbBg);
+        hero.addView(orb, new LinearLayout.LayoutParams(88, 88));
+        ObjectAnimator pulse = ObjectAnimator.ofFloat(orb, "alpha", 0.55f, 1f);
+        pulse.setDuration(1100);
+        pulse.setRepeatMode(ValueAnimator.REVERSE);
+        pulse.setRepeatCount(ValueAnimator.INFINITE);
+        pulse.start();
+        ObjectAnimator breatheX = ObjectAnimator.ofFloat(orb, "scaleX", 0.94f, 1.06f);
+        breatheX.setDuration(1500);
+        breatheX.setRepeatMode(ValueAnimator.REVERSE);
+        breatheX.setRepeatCount(ValueAnimator.INFINITE);
+        breatheX.start();
+        ObjectAnimator breatheY = ObjectAnimator.ofFloat(orb, "scaleY", 0.94f, 1.06f);
+        breatheY.setDuration(1500);
+        breatheY.setRepeatMode(ValueAnimator.REVERSE);
+        breatheY.setRepeatCount(ValueAnimator.INFINITE);
+        breatheY.start();
+
+        status = label("● SYSTEM ONLINE  /  READY", 11, Color.rgb(83, 245, 190));
+        root.addView(status, new LinearLayout.LayoutParams(-1, 28));
+
+        LinearLayout metrics = new LinearLayout(this);
+        metrics.setOrientation(0);
+        metrics.setGravity(Gravity.CENTER);
+        addMetric(metrics, "VOICE LINK", "READY", Color.rgb(75, 225, 255));
+        addMetric(metrics, "AI CORE", prefs.getString(API_KEY, "").isEmpty() ? "LOCAL MODE" : "CONNECTED",
+                Color.rgb(93, 240, 175));
+        addMetric(metrics, "SECURITY", "ON-DEVICE", Color.rgb(135, 190, 255));
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, 62);
+        mp.setMargins(0, 2, 0, 6);
+        root.addView(metrics, mp);
+
+        ScrollView scroll = new ScrollView(this);
+        log = new LinearLayout(this);
+        log.setOrientation(1);
+        log.setPadding(10, 8, 10, 8);
+        log.setBackground(bg(Color.rgb(5, 18, 35), Color.rgb(19, 91, 126)));
+        scroll.addView(log);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
+        sp.setMargins(0, 4, 0, 8);
+        root.addView(scroll, sp);
+        addLine("ARCHER", "Cyber command center online. বাংলায় কথা বলুন অথবা কমান্ড লিখুন।");
+
         LinearLayout row = new LinearLayout(this);
-        input = new EditText(this); input.setSingleLine(true); input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.LTGRAY); input.setHint("Ask ARCHER anything...");
-        input.setPadding(12,0,12,0); input.setBackground(bg(Color.rgb(12,29,48),Color.rgb(44,120,160)));
-        row.addView(input,new LinearLayout.LayoutParams(0,52,1));
-        send = makeButton("SEND"); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(82,52);
-        bp.setMargins(8,0,0,0); row.addView(send,bp); root.addView(row);
+        input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.rgb(125, 160, 180));
+        input.setHint("Ask ARCHER anything...");
+        input.setPadding(12, 0, 12, 0);
+        input.setBackground(bg(Color.rgb(8, 27, 46), Color.rgb(35, 145, 185)));
+        row.addView(input, new LinearLayout.LayoutParams(0, 50, 1));
+        send = makeButton("SEND");
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(82, 50);
+        bp.setMargins(7, 0, 0, 0);
+        row.addView(send, bp);
+        root.addView(row);
         send.setOnClickListener(v -> sendTyped());
-        input.setOnEditorActionListener((v,a,e)->{sendTyped();return true;});
+        input.setOnEditorActionListener((v, a, e) -> { sendTyped(); return true; });
+
         LinearLayout actions = new LinearLayout(this);
-        Button voice=makeButton("🎙 VOICE"), setup=makeButton("AI SETUP");
-        actions.addView(voice,new LinearLayout.LayoutParams(0,52,1));
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,52,1); ap.setMargins(8,0,0,0);
-        actions.addView(setup,ap); LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,52);
-        rp.setMargins(0,8,0,0); root.addView(actions,rp);
-        voice.setOnClickListener(v->startVoice()); setup.setOnClickListener(v->showKeyDialog());
+        Button voice = makeButton("🎙  VOICE");
+        Button setup = makeButton("⚙  AI SETUP");
+        actions.addView(voice, new LinearLayout.LayoutParams(0, 48, 1));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, 48, 1);
+        ap.setMargins(8, 0, 0, 0);
+        actions.addView(setup, ap);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, 48);
+        rp.setMargins(0, 7, 0, 0);
+        root.addView(actions, rp);
+        voice.setOnClickListener(v -> startVoice());
+        setup.setOnClickListener(v -> showKeyDialog());
+
+        TextView credit = label("DEVELOPED BY  ABDUL KADIR", 9, Color.rgb(90, 145, 170));
+        root.addView(credit, new LinearLayout.LayoutParams(-1, 20));
+    }
+
+    private void addMetric(LinearLayout parent, String heading, String value, int accent) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(1);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(bg(Color.rgb(6, 25, 43), Color.rgb(22, 100, 135)));
+        TextView h = label(heading, 8, Color.rgb(130, 175, 195));
+        TextView v = label(value, 10, accent);
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        tile.addView(h);
+        tile.addView(v);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+        p.setMargins(3, 0, 3, 0);
+        parent.addView(tile, p);
     }
     private void addLine(String who,String message) {
         TextView v=label(who+"  ›  "+message,13,Color.rgb(210,235,248));
