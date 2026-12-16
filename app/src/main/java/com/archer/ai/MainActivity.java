@@ -123,14 +123,19 @@ public class MainActivity extends Activity {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag());
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ARCHER");
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-        if (intent.resolveActivity(getPackageManager()) == null) {
-            addLine("ARCHER", "No speech input app is installed. Install or enable Google Speech Services, then try again.");
-            status.setText("VOICE SERVICE NOT FOUND");
-            return;
-        }
         try {
+            // Try Google's recognizer explicitly first; then allow any installed provider.
+            Intent googleIntent = new Intent(intent);
+            googleIntent.setPackage("com.google.android.googlequicksearchbox");
+            Intent launchIntent = googleIntent.resolveActivity(getPackageManager()) != null
+                    ? googleIntent : intent;
+            if (launchIntent.resolveActivity(getPackageManager()) == null) {
+                status.setText("VOICE SERVICE NOT FOUND");
+                addLine("ARCHER", "Android cannot find a speech recognition provider. Install 'Speech Recognition & Synthesis' by Google from Play Store, then restart your phone.");
+                return;
+            }
             status.setText("WAITING FOR VOICE...");
-            startActivityForResult(intent, REQ_SPEECH);
+            startActivityForResult(launchIntent, REQ_SPEECH);
         } catch (Exception e) {
             status.setText("SYSTEM ONLINE  •  READY");
             addLine("ARCHER", "Could not start voice input: " + e.getMessage());
