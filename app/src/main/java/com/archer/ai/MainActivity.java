@@ -64,17 +64,21 @@ public class MainActivity extends Activity {
         tts = new TextToSpeech(this, r -> {
             if (r == TextToSpeech.SUCCESS) {
                 int languageResult = tts.setLanguage(new Locale("bn", "IN"));
+                if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+                    languageResult = tts.setLanguage(new Locale("bn", "BD"));
+                }
                 bengaliTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE;
                 if (bengaliTtsAvailable) {
-                    Voice female = getSavedOrFemaleBengaliVoice();
-                    if (female != null && tts.setVoice(female) == TextToSpeech.SUCCESS) {
+                    Voice selected = getSavedOrFemaleBengaliVoice();
+                    if (selected != null && tts.setVoice(selected) == TextToSpeech.SUCCESS) {
                         tts.setSpeechRate(prefs.getFloat("tts_speech_rate", 0.92f));
                         tts.setPitch(prefs.getFloat("tts_pitch", 1.08f));
-                        runOnUiThread(() -> addLine("ARCHER", "Saved India Bengali voice active: " + female.getName()));
+                        String voiceName = selected.getName();
+                        runOnUiThread(() -> addLine("ARCHER", "Free Bengali device voice active: " + voiceName));
                     } else {
-                        runOnUiThread(() -> addLine("ARCHER", "এই TTS engine-এ India Bengali Female voice পাওয়া যায়নি। Android Text-to-speech settings থেকে Bengali (India) female voice ইনস্টল করুন।"));
+                        runOnUiThread(() -> addLine("ARCHER", "ফোনের ডিফল্ট বাংলা TTS voice ব্যবহার হচ্ছে। ভালো voice পেতে Android Text-to-speech settings থেকে Bengali voice data ইনস্টল করুন।"));
                     }
-                } else runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech voice data থেকে Bengali voice ইনস্টল করুন।"));
+                } else runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech settings থেকে Bengali voice ইনস্টল করুন।"));
             } else runOnUiThread(() -> addLine("ARCHER", "বাংলা Text-to-speech চালু করা যায়নি। Android TTS engine পরীক্ষা করুন।"));
         });
         buildUi();
@@ -97,15 +101,21 @@ public class MainActivity extends Activity {
             String savedName = prefs.getString("tts_voice_name", "");
             if (!savedName.isEmpty()) {
                 for (Voice voice : voices) {
-                    if (savedName.equals(voice.getName())
-                            && voice.getLocale() != null
-                            && "bn".equalsIgnoreCase(voice.getLocale().getLanguage())
-                            && "IN".equalsIgnoreCase(voice.getLocale().getCountry())) {
-                        return voice;
-                    }
+                    Locale locale = voice.getLocale();
+                    if (savedName.equals(voice.getName()) && locale != null
+                            && "bn".equalsIgnoreCase(locale.getLanguage())) return voice;
                 }
             }
-            Voice selected = findFemaleBengaliVoice();
+            // Use Tanishaa only if the installed Android TTS engine actually exposes it.
+            Voice selected = null;
+            for (Voice voice : voices) {
+                Locale locale = voice.getLocale();
+                String name = voice.getName() == null ? "" : voice.getName().toLowerCase(Locale.US);
+                if (locale != null && "bn".equalsIgnoreCase(locale.getLanguage())
+                        && name.contains("tanishaa")) { selected = voice; break; }
+            }
+            if (selected == null) selected = findFemaleBengaliVoice();
+            if (selected == null) selected = findAnyBengaliVoice();
             if (selected != null) {
                 prefs.edit().putString("tts_voice_name", selected.getName())
                         .putFloat("tts_speech_rate", 0.92f)
@@ -135,6 +145,28 @@ public class MainActivity extends Activity {
                 if ("IN".equalsIgnoreCase(locale.getCountry())) score += 30;
                 else if ("BD".equalsIgnoreCase(locale.getCountry())) score += 10;
                 if (!voice.isNetworkConnectionRequired()) score += 2;
+                score += voice.getQuality();
+                if (score > bestScore) { best = voice; bestScore = score; }
+            }
+            return best;
+        } catch (Exception ignored) { return null; }
+    }
+
+    // Free fallback: choose an installed Bengali voice, preferring India, then Bangladesh.
+    private Voice findAnyBengaliVoice() {
+        if (android.os.Build.VERSION.SDK_INT < 21 || tts == null) return null;
+        try {
+            Set<Voice> voices = tts.getVoices();
+            if (voices == null) return null;
+            Voice best = null;
+            int bestScore = Integer.MIN_VALUE;
+            for (Voice voice : voices) {
+                Locale locale = voice.getLocale();
+                if (locale == null || !"bn".equalsIgnoreCase(locale.getLanguage())) continue;
+                int score = 0;
+                if ("IN".equalsIgnoreCase(locale.getCountry())) score += 30;
+                else if ("BD".equalsIgnoreCase(locale.getCountry())) score += 20;
+                if (!voice.isNetworkConnectionRequired()) score += 3;
                 score += voice.getQuality();
                 if (score > bestScore) { best = voice; bestScore = score; }
             }
