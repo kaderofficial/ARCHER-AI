@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private EditText input;
     private Button send;
     private SharedPreferences prefs;
+    private boolean bengaliTtsAvailable = false;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final JSONArray history = new JSONArray();
 
@@ -42,7 +43,13 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         getWindow().setStatusBarColor(Color.rgb(4,12,28));
         getWindow().setNavigationBarColor(Color.rgb(4,12,28));
-        tts = new TextToSpeech(this, r -> { if (r == TextToSpeech.SUCCESS) tts.setLanguage(Locale.US); });
+        tts = new TextToSpeech(this, r -> {
+            if (r == TextToSpeech.SUCCESS) {
+                int languageResult = tts.setLanguage(new Locale("bn", "BD"));
+                bengaliTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE;
+                if (!bengaliTtsAvailable) runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech voice data থেকে Bengali voice ইনস্টল করুন।"));
+            } else runOnUiThread(() -> addLine("ARCHER", "বাংলা Text-to-speech চালু করা যায়নি। Android TTS engine পরীক্ষা করুন।"));
+        });
         buildUi();
     }
 
@@ -120,8 +127,8 @@ public class MainActivity extends Activity {
     private void launchSpeech() {
         Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,Locale.US.toLanguageTag());
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Speak to ARCHER"); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT,"আর্চারকে বাংলায় বলুন"); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
         try {
             Intent google=new Intent(i); google.setPackage("com.google.android.googlequicksearchbox");
             Intent launch=google.resolveActivity(getPackageManager())!=null?google:i;
@@ -142,17 +149,25 @@ public class MainActivity extends Activity {
     }
     private void handle(String command) {
         addLine("YOU",command); String c=command.toLowerCase(Locale.US); String answer=null;
-        if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="Hello. How can I help you?";
-        else if(c.contains("time")) answer="The current time is "+java.text.DateFormat.getTimeInstance().format(new Date());
+        if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="হ্যালো! আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
+        else if(c.contains("time")) answer="এখন সময় "+new java.text.SimpleDateFormat("hটা mmমিনিট",new Locale("bn","BD")).format(new Date())+"।";
         else if(c.equals("open settings")||c.equals("open android settings")) {
-            answer="Opening Android settings."; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
-        } else if(c.equals("clear chat")) { log.removeAllViews(); while(history.length()>0) history.remove(0); answer="Chat display cleared. A new conversation is ready."; }
+            answer="অ্যান্ড্রয়েড সেটিংস খুলছি।"; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
+        } else if(c.equals("clear chat")) { log.removeAllViews(); while(history.length()>0) history.remove(0); answer="চ্যাট পরিষ্কার করা হয়েছে। নতুন কথোপকথন শুরু করুন।"; }
         if(answer!=null){addLine("ARCHER",answer);speak(answer);} else askGemini(command);
     }
-    private void speak(String s){if(tts!=null)tts.speak(s,TextToSpeech.QUEUE_FLUSH,null,"archer_reply");}
+    private void speak(String s) {
+        if (tts != null) {
+            if (bengaliTtsAvailable) tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "archer_reply");
+            else {
+                addLine("ARCHER", "বাংলা ভয়েস পাওয়া যাচ্ছে না। Android-এর Text-to-speech সেটিংসে Bengali voice data ইনস্টল করুন।");
+                try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); } catch (Exception ignored) {}
+            }
+        }
+    }
     private void askGemini(String prompt) {
         String key=prefs.getString(API_KEY,"");
-        if(key.isEmpty()){addLine("ARCHER","AI is not connected. Tap AI SETUP and add a free-tier Gemini API key. Local commands still work.");return;}
+        if(key.isEmpty()){addLine("ARCHER","এখনও AI সংযুক্ত হয়নি। AI SETUP চাপুন এবং free-tier Gemini API key যোগ করুন। স্থানীয় কমান্ড কাজ করবে।");return;}
         send.setEnabled(false); status.setText("GEMINI AI  •  THINKING...");
         try {
             history.put(new JSONObject().put("role","user").put("parts",new JSONArray().put(new JSONObject().put("text",prompt))));
@@ -167,7 +182,7 @@ public class MainActivity extends Activity {
                 conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
                 conn.setRequestProperty("x-goog-api-key",key);
                 JSONObject body=new JSONObject();
-                body.put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text","You are ARCHER, a helpful Android personal assistant. Be concise, friendly and practical. Never claim to perform a device action unless the app actually did it."))));
+                body.put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text","You are ARCHER, a helpful Android personal assistant. Always understand Bangla and answer in natural, simple Bengali (বাংলা), using Bengali script. Keep replies concise, friendly and practical. Never claim to perform a device action unless the app actually did it."))));
                 JSONArray contents=new JSONArray(); for(int n=0;n<history.length();n++)contents.put(history.getJSONObject(n));
                 body.put("contents",contents); body.put("generationConfig",new JSONObject().put("temperature",0.7).put("maxOutputTokens",700));
                 try(OutputStream out=conn.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
