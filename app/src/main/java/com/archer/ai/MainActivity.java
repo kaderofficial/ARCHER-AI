@@ -2,7 +2,9 @@ package com.archer.ai;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -10,181 +12,181 @@ import android.speech.tts.TextToSpeech;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.view.Gravity;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import java.util.ArrayList;
-import java.util.Locale;
+import android.view.View;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    private static final int REQ_RECORD_AUDIO = 4101;
-    private static final int REQ_SPEECH = 4102;
+    private static final int REQ_AUDIO = 4101, REQ_SPEECH = 4102;
+    private static final String PREFS = "archer_settings", API_KEY = "gemini_api_key";
+    private static final String MODEL = "gemini-3.5-flash";
     private LinearLayout log;
     private TextToSpeech tts;
     private TextView status;
+    private EditText input;
+    private Button send;
+    private SharedPreferences prefs;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final JSONArray history = new JSONArray();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(4, 12, 28));
-        getWindow().setNavigationBarColor(Color.rgb(4, 12, 28));
-        tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS) tts.setLanguage(Locale.US);
-        });
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        getWindow().setStatusBarColor(Color.rgb(4,12,28));
+        getWindow().setNavigationBarColor(Color.rgb(4,12,28));
+        tts = new TextToSpeech(this, r -> { if (r == TextToSpeech.SUCCESS) tts.setLanguage(Locale.US); });
         buildUi();
     }
 
     private GradientDrawable bg(int color, int stroke) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(28);
-        d.setStroke(2, stroke); return d;
+        d.setColor(color); d.setCornerRadius(24); d.setStroke(2, stroke); return d;
     }
-
-    private TextView text(String value, int size, int color) {
-        TextView v = new TextView(this);
-        v.setText(value); v.setTextSize(size); v.setTextColor(color);
-        v.setGravity(Gravity.CENTER); return v;
+    private TextView label(String value, int size, int color) {
+        TextView v = new TextView(this); v.setText(value); v.setTextSize(size);
+        v.setTextColor(color); v.setGravity(Gravity.CENTER); return v;
     }
-
+    private Button makeButton(String value) {
+        Button b = new Button(this); b.setText(value); b.setTextColor(Color.WHITE);
+        b.setTextSize(12); b.setBackground(bg(Color.rgb(10,48,76), Color.rgb(44,192,240))); return b;
+    }
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(22, 28, 22, 18);
-        root.setBackgroundColor(Color.rgb(4, 10, 24));
-        setContentView(root);
-
-        TextView brand = text("A R C H E R   A I", 22, Color.rgb(91, 220, 255));
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, 54));
-        root.addView(text("PERSONAL INTELLIGENCE SYSTEM", 10, Color.LTGRAY),
-                new LinearLayout.LayoutParams(-1, 28));
-
-        TextView orb = text("A", 64, Color.WHITE);
-        orb.setTypeface(Typeface.DEFAULT_BOLD);
-        orb.setBackground(bg(Color.rgb(9, 42, 73), Color.rgb(48, 206, 255)));
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(190, 190);
-        op.gravity = Gravity.CENTER; op.setMargins(0, 30, 0, 18);
-        root.addView(orb, op);
-
-        status = text("SYSTEM ONLINE  •  READY", 12, Color.rgb(87, 235, 190));
-        root.addView(status, new LinearLayout.LayoutParams(-1, 36));
-
-        ScrollView scroller = new ScrollView(this);
-        log = new LinearLayout(this); log.setOrientation(LinearLayout.VERTICAL);
-        log.setPadding(10, 10, 10, 10);
-        log.setBackground(bg(Color.rgb(8, 20, 38), Color.rgb(25, 88, 125)));
-        scroller.addView(log);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
-        sp.setMargins(0, 16, 0, 14); root.addView(scroller, sp);
-        addLine("ARCHER", "Hello. I am online. Tap Voice to speak or try a command.");
-
-        Button voice = button("🎙  VOICE COMMAND");
-        root.addView(voice, buttonParams());
-        voice.setOnClickListener(v -> startVoice());
-
-        Button apps = button("OPEN SETTINGS");
-        root.addView(apps, buttonParams());
-        apps.setOnClickListener(v -> {
-            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); }
-            catch (Exception e) { addLine("ARCHER", "Could not open Settings."); }
+        LinearLayout root = new LinearLayout(this); root.setOrientation(1);
+        root.setPadding(18,20,18,14); root.setBackgroundColor(Color.rgb(4,10,24)); setContentView(root);
+        TextView brand = label("A R C H E R   A I",22,Color.rgb(91,220,255));
+        brand.setTypeface(Typeface.DEFAULT_BOLD); root.addView(brand,new LinearLayout.LayoutParams(-1,48));
+        root.addView(label("FREE-TIER PERSONAL AI ASSISTANT",10,Color.LTGRAY),new LinearLayout.LayoutParams(-1,24));
+        TextView orb = label("A",48,Color.WHITE); orb.setTypeface(Typeface.DEFAULT_BOLD);
+        orb.setBackground(bg(Color.rgb(9,42,73),Color.rgb(48,206,255)));
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(118,118); op.gravity=Gravity.CENTER; op.setMargins(0,12,0,8); root.addView(orb,op);
+        status = label("SYSTEM ONLINE  •  READY",12,Color.rgb(87,235,190));
+        root.addView(status,new LinearLayout.LayoutParams(-1,30));
+        ScrollView scroll = new ScrollView(this); log = new LinearLayout(this); log.setOrientation(1);
+        log.setPadding(10,10,10,10); log.setBackground(bg(Color.rgb(8,20,38),Color.rgb(25,88,125)));
+        scroll.addView(log); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1,0,1);
+        sp.setMargins(0,10,0,10); root.addView(scroll,sp);
+        addLine("ARCHER","Online. Voice, local commands and optional free-tier Gemini chat are ready.");
+        LinearLayout row = new LinearLayout(this);
+        input = new EditText(this); input.setSingleLine(true); input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.LTGRAY); input.setHint("Ask ARCHER anything...");
+        input.setPadding(12,0,12,0); input.setBackground(bg(Color.rgb(12,29,48),Color.rgb(44,120,160)));
+        row.addView(input,new LinearLayout.LayoutParams(0,52,1));
+        send = makeButton("SEND"); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(82,52);
+        bp.setMargins(8,0,0,0); row.addView(send,bp); root.addView(row);
+        send.setOnClickListener(v -> sendTyped());
+        input.setOnEditorActionListener((v,a,e)->{sendTyped();return true;});
+        LinearLayout actions = new LinearLayout(this);
+        Button voice=makeButton("🎙 VOICE"), setup=makeButton("AI SETUP");
+        actions.addView(voice,new LinearLayout.LayoutParams(0,52,1));
+        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,52,1); ap.setMargins(8,0,0,0);
+        actions.addView(setup,ap); LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,52);
+        rp.setMargins(0,8,0,0); root.addView(actions,rp);
+        voice.setOnClickListener(v->startVoice()); setup.setOnClickListener(v->showKeyDialog());
+    }
+    private void addLine(String who,String message) {
+        TextView v=label(who+"  ›  "+message,13,Color.rgb(210,235,248));
+        v.setGravity(Gravity.START); v.setPadding(8,10,8,10); log.addView(v);
+        if(log.getParent() instanceof ScrollView) { ScrollView s=(ScrollView)log.getParent(); s.post(()->s.fullScroll(View.FOCUS_DOWN)); }
+    }
+    private void showKeyDialog() {
+        EditText field=new EditText(this); field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setHint("Paste Gemini API key"); field.setText(prefs.getString(API_KEY,""));
+        new AlertDialog.Builder(this).setTitle("Connect free-tier Gemini")
+            .setMessage("Create a key in Google AI Studio. Free-tier quotas apply. The key is stored on this device; do not share an APK with your configured key.")
+            .setView(field).setPositiveButton("SAVE",(d,w)->{
+                String key=field.getText().toString().trim();
+                if(key.isEmpty()) { prefs.edit().remove(API_KEY).apply(); addLine("ARCHER","AI key removed."); }
+                else { prefs.edit().putString(API_KEY,key).apply(); addLine("ARCHER","Key saved on this device. Send a message to test AI."); }
+            }).setNeutralButton("GET FREE KEY",(d,w)->{
+                try { startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://aistudio.google.com/app/apikey"))); } catch(Exception ignored) {}
+            }).setNegativeButton("CANCEL",null).show();
+    }
+    private void sendTyped() { String s=input.getText().toString().trim(); if(!s.isEmpty()){input.setText("");handle(s);} }
+    private void startVoice() {
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},REQ_AUDIO); return;
+        }
+        launchSpeech();
+    }
+    private void launchSpeech() {
+        Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,Locale.US.toLanguageTag());
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Speak to ARCHER"); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+        try {
+            Intent google=new Intent(i); google.setPackage("com.google.android.googlequicksearchbox");
+            Intent launch=google.resolveActivity(getPackageManager())!=null?google:i;
+            if(launch.resolveActivity(getPackageManager())==null){addLine("ARCHER","No speech recognition service found.");return;}
+            status.setText("WAITING FOR VOICE..."); startActivityForResult(launch,REQ_SPEECH);
+        } catch(Exception e){addLine("ARCHER","Voice error: "+e.getMessage());}
+    }
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
+        super.onRequestPermissionsResult(r,p,g);
+        if(r==REQ_AUDIO){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)launchSpeech();else addLine("ARCHER","Microphone permission is required.");}
+    }
+    @Override protected void onActivityResult(int r,int result,Intent data) {
+        super.onActivityResult(r,result,data); status.setText("SYSTEM ONLINE  •  READY");
+        if(r==REQ_SPEECH&&result==RESULT_OK&&data!=null){
+            ArrayList<String> matches=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if(matches!=null&&!matches.isEmpty())handle(matches.get(0));else addLine("ARCHER","No speech recognized.");
+        }
+    }
+    private void handle(String command) {
+        addLine("YOU",command); String c=command.toLowerCase(Locale.US); String answer=null;
+        if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="Hello. How can I help you?";
+        else if(c.contains("time")) answer="The current time is "+java.text.DateFormat.getTimeInstance().format(new Date());
+        else if(c.equals("open settings")||c.equals("open android settings")) {
+            answer="Opening Android settings."; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
+        } else if(c.equals("clear chat")) { log.removeAllViews(); history.put(new JSONObject().put("role","user").put("parts",new JSONArray().put(new JSONObject().put("text","Start a new conversation.")))); answer="Chat display cleared."; }
+        if(answer!=null){addLine("ARCHER",answer);speak(answer);} else askGemini(command);
+    }
+    private void speak(String s){if(tts!=null)tts.speak(s,TextToSpeech.QUEUE_FLUSH,null,"archer_reply");}
+    private void askGemini(String prompt) {
+        String key=prefs.getString(API_KEY,"");
+        if(key.isEmpty()){addLine("ARCHER","AI is not connected. Tap AI SETUP and add a free-tier Gemini API key. Local commands still work.");return;}
+        send.setEnabled(false); status.setText("GEMINI AI  •  THINKING...");
+        try {
+            history.put(new JSONObject().put("role","user").put("parts",new JSONArray().put(new JSONObject().put("text",prompt))));
+            while(history.length()>12)history.remove(0);
+        } catch(Exception e){send.setEnabled(true);return;}
+        worker.execute(()->{
+            HttpURLConnection conn=null;
+            try {
+                URL url=new URL("https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent");
+                conn=(HttpURLConnection)url.openConnection(); conn.setRequestMethod("POST");
+                conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                conn.setRequestProperty("x-goog-api-key",key);
+                JSONObject body=new JSONObject();
+                body.put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text","You are ARCHER, a helpful Android personal assistant. Be concise, friendly and practical. Never claim to perform a device action unless the app actually did it."))));
+                JSONArray contents=new JSONArray(); for(int n=0;n<history.length();n++)contents.put(history.getJSONObject(n));
+                body.put("contents",contents); body.put("generationConfig",new JSONObject().put("temperature",0.7).put("maxOutputTokens",700));
+                try(OutputStream out=conn.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+                int code=conn.getResponseCode(); InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
+                StringBuilder raw=new StringBuilder();
+                try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)raw.append(line);}
+                JSONObject response=new JSONObject(raw.toString());
+                if(code<200||code>=300){JSONObject err=response.optJSONObject("error");throw new Exception(err==null?"HTTP "+code:err.optString("message","HTTP "+code));}
+                JSONArray candidates=response.optJSONArray("candidates"); if(candidates==null||candidates.length()==0)throw new Exception("AI returned no answer.");
+                JSONObject content=candidates.getJSONObject(0).optJSONObject("content"); JSONArray parts=content==null?null:content.optJSONArray("parts");
+                StringBuilder answer=new StringBuilder();
+                if(parts!=null)for(int n=0;n<parts.length();n++){String t=parts.getJSONObject(n).optString("text","");if(!t.isEmpty()){if(answer.length()>0)answer.append("\n");answer.append(t);}}
+                if(answer.length()==0)throw new Exception("AI returned an empty answer.");
+                String reply=answer.toString().trim();
+                history.put(new JSONObject().put("role","model").put("parts",new JSONArray().put(new JSONObject().put("text",reply))));
+                runOnUiThread(()->{addLine("ARCHER",reply);status.setText("SYSTEM ONLINE  •  READY");send.setEnabled(true);speak(reply);});
+            } catch(Exception e){runOnUiThread(()->{status.setText("SYSTEM ONLINE  •  READY");send.setEnabled(true);addLine("ARCHER","AI request failed: "+e.getMessage()+" Check API key, internet and free-tier quota.");});}
+            finally{if(conn!=null)conn.disconnect();}
         });
     }
-
-    private LinearLayout.LayoutParams buttonParams() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, 54);
-        p.setMargins(0, 5, 0, 5); return p;
-    }
-
-    private Button button(String label) {
-        Button b = new Button(this); b.setText(label);
-        b.setTextColor(Color.WHITE); b.setTextSize(13);
-        b.setBackground(bg(Color.rgb(10, 48, 76), Color.rgb(44, 192, 240)));
-        return b;
-    }
-
-    private void addLine(String who, String message) {
-        TextView line = text(who + "  ›  " + message, 13, Color.rgb(210, 235, 248));
-        line.setGravity(Gravity.START); line.setPadding(8, 10, 8, 10);
-        log.addView(line);
-    }
-
-    private void startVoice() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
-            return;
-        }
-        launchSpeechActivity();
-    }
-
-    private void launchSpeechActivity() {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag());
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ARCHER");
-        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-        try {
-            // Try Google's recognizer explicitly first; then allow any installed provider.
-            Intent googleIntent = new Intent(intent);
-            googleIntent.setPackage("com.google.android.googlequicksearchbox");
-            Intent launchIntent = googleIntent.resolveActivity(getPackageManager()) != null
-                    ? googleIntent : intent;
-            if (launchIntent.resolveActivity(getPackageManager()) == null) {
-                status.setText("VOICE SERVICE NOT FOUND");
-                addLine("ARCHER", "Android cannot find a speech recognition provider. Install 'Speech Recognition & Synthesis' by Google from Play Store, then restart your phone.");
-                return;
-            }
-            status.setText("WAITING FOR VOICE...");
-            startActivityForResult(launchIntent, REQ_SPEECH);
-        } catch (Exception e) {
-            status.setText("SYSTEM ONLINE  •  READY");
-            addLine("ARCHER", "Could not start voice input: " + e.getMessage());
-        }
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_RECORD_AUDIO) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                launchSpeechActivity();
-            } else {
-                addLine("ARCHER", "Microphone permission is required. Allow it in Android Settings > Apps > ARCHER AI > Permissions.");
-            }
-        }
-    }
-
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        status.setText("SYSTEM ONLINE  •  READY");
-        if (requestCode == REQ_SPEECH) {
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (matches != null && !matches.isEmpty()) handle(matches.get(0));
-                else addLine("ARCHER", "No speech was recognized. Please try again.");
-            } else if (resultCode == RESULT_CANCELED) {
-                addLine("ARCHER", "Voice input was cancelled or no speech was captured.");
-            } else {
-                addLine("ARCHER", "Voice input failed. Check Google Speech Services and internet connection.");
-            }
-        }
-    }
-
-    private void handle(String command) {
-        addLine("YOU", command);
-        String c = command.toLowerCase(Locale.US);
-        String answer;
-        if (c.contains("hello") || c.contains("hi")) answer = "Hello. How can I help you?";
-        else if (c.contains("time")) answer = "The current time is " + java.text.DateFormat.getTimeInstance().format(new java.util.Date());
-        else if (c.contains("settings")) {
-            answer = "Opening Android settings.";
-            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
-        } else answer = "I heard you. Online AI chat and more device actions can be connected in the next version.";
-        addLine("ARCHER", answer);
-        if (tts != null) tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "archer_reply");
-    }
-
-    @Override protected void onDestroy() {
-        if (tts != null) { tts.stop(); tts.shutdown(); }
-        super.onDestroy();
-    }
+    @Override protected void onDestroy(){worker.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
 }
