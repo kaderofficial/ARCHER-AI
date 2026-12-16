@@ -1,17 +1,16 @@
 package com.archer.ai;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
-import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
-import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,9 +19,10 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
+    private static final int REQ_RECORD_AUDIO = 4101;
+    private static final int REQ_SPEECH = 4102;
     private LinearLayout log;
     private TextToSpeech tts;
-    private SpeechRecognizer recognizer;
     private TextView status;
 
     @Override public void onCreate(Bundle state) {
@@ -110,30 +110,58 @@ public class MainActivity extends Activity {
     }
 
     private void startVoice() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            addLine("ARCHER", "Speech recognition is not available on this device."); return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+            return;
         }
-        if (recognizer != null) recognizer.destroy();
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-        recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { status.setText("LISTENING..."); }
-            public void onBeginningOfSpeech() {}
-            public void onRmsChanged(float r) {}
-            public void onBufferReceived(byte[] b) {}
-            public void onEndOfSpeech() { status.setText("PROCESSING..."); }
-            public void onError(int e) { status.setText("SYSTEM ONLINE  •  READY"); addLine("ARCHER", "I couldn't hear that. Please try again."); }
-            public void onResults(Bundle b) {
-                status.setText("SYSTEM ONLINE  •  READY");
-                ArrayList<String> matches = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches != null && !matches.isEmpty()) handle(matches.get(0));
+        launchSpeechActivity();
+    }
+
+    private void launchSpeechActivity() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag());
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ARCHER");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        if (intent.resolveActivity(getPackageManager()) == null) {
+            addLine("ARCHER", "No speech input app is installed. Install or enable Google Speech Services, then try again.");
+            status.setText("VOICE SERVICE NOT FOUND");
+            return;
+        }
+        try {
+            status.setText("WAITING FOR VOICE...");
+            startActivityForResult(intent, REQ_SPEECH);
+        } catch (Exception e) {
+            status.setText("SYSTEM ONLINE  •  READY");
+            addLine("ARCHER", "Could not start voice input: " + e.getMessage());
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                launchSpeechActivity();
+            } else {
+                addLine("ARCHER", "Microphone permission is required. Allow it in Android Settings > Apps > ARCHER AI > Permissions.");
             }
-            public void onPartialResults(Bundle b) {}
-            public void onEvent(int t, Bundle p) {}
-        });
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag());
-        recognizer.startListening(i);
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        status.setText("SYSTEM ONLINE  •  READY");
+        if (requestCode == REQ_SPEECH) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (matches != null && !matches.isEmpty()) handle(matches.get(0));
+                else addLine("ARCHER", "No speech was recognized. Please try again.");
+            } else if (resultCode == RESULT_CANCELED) {
+                addLine("ARCHER", "Voice input was cancelled or no speech was captured.");
+            } else {
+                addLine("ARCHER", "Voice input failed. Check Google Speech Services and internet connection.");
+            }
+        }
     }
 
     private void handle(String command) {
@@ -151,7 +179,6 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (recognizer != null) recognizer.destroy();
         if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
     }
