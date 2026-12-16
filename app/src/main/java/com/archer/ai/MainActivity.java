@@ -534,9 +534,15 @@ public class MainActivity extends Activity {
     }
 
     private void handle(String command) {
-        addLine("YOU",command); String c=command.toLowerCase(Locale.US); String answer=null;
+        addLine("YOU",command); String c=command.toLowerCase(Locale.ROOT).trim(); String answer=null;
         if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="হ্যালো! আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
-        else if (isOpenAppCommand(c)) { String appName = extractAppName(c); if (appName.isEmpty()) { showInstalledAppsDialog(); answer="আপনার ইনস্টল করা অ্যাপগুলোর তালিকা খুলেছি।"; } else { openInstalledApp(appName); return; } }
+        else if (isOpenAppCommand(c)) {
+            if (!openAppFromVoiceCommand(c)) {
+                String appName = extractAppName(c);
+                if (appName.isEmpty()) { showInstalledAppsDialog(); answer="আপনার ইনস্টল করা অ্যাপগুলোর তালিকা খুলেছি।"; }
+                else { addLine("ARCHER", "‘" + appName + "’ অ্যাপটি ইনস্টল করা আছে কি না খুঁজে পাচ্ছি না। MY INSTALLED APPS তালিকা থেকে খুলুন।"); return; }
+            } else return;
+        }
         else if(c.contains("time")) answer="এখন সময় "+new java.text.SimpleDateFormat("hটা mmমিনিট",new Locale("bn","BD")).format(new Date())+"।";
         else if(c.equals("open settings")||c.equals("open android settings")) {
             answer="অ্যান্ড্রয়েড সেটিংস খুলছি।"; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
@@ -607,13 +613,58 @@ public class MainActivity extends Activity {
                 .setNegativeButton("CLOSE", null)
                 .show();
     }
+    // Recognize app names even when speech recognition places the app name before or after the verb.
+    private boolean openAppFromVoiceCommand(String command) {
+        String normalized = command.toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N} ]", " ")
+                .replaceAll("\\s+", " ").trim();
+        List<android.content.pm.ResolveInfo> apps = getLaunchableApps();
+        android.content.pm.ResolveInfo best = null;
+        int bestLength = 0;
+        for (android.content.pm.ResolveInfo info : apps) {
+            if (getPackageName().equals(info.activityInfo.packageName)) continue;
+            String label = String.valueOf(info.loadLabel(getPackageManager()))
+                    .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N} ]", " ").trim();
+            if (label.length() >= 3 && normalized.contains(label) && label.length() > bestLength) {
+                best = info; bestLength = label.length();
+            }
+        }
+        // Common spoken Bengali names for popular apps whose launcher labels are in English.
+        String[][] aliases = {
+            {"ইউটিউব", "youtube"}, {"হোয়াটসঅ্যাপ", "whatsapp"}, {"হোয়াটসাপ", "whatsapp"},
+            {"হোয়াটস অ্যাপ", "whatsapp"}, {"ফেসবুক", "facebook"}, {"মেসেঞ্জার", "messenger"},
+            {"ইনস্টাগ্রাম", "instagram"}, {"ক্রোম", "chrome"}, {"জিমেইল", "gmail"},
+            {"টিকটক", "tiktok"}, {"প্লে স্টোর", "play store"}, {"গুগল ম্যাপ", "maps"},
+            {"গুগল ম্যাপস", "maps"}
+        };
+        for (String[] alias : aliases) {
+            if (!normalized.contains(alias[0])) continue;
+            for (android.content.pm.ResolveInfo info : apps) {
+                if (getPackageName().equals(info.activityInfo.packageName)) continue;
+                String pkg = info.activityInfo.packageName.toLowerCase(Locale.ROOT);
+                String label = String.valueOf(info.loadLabel(getPackageManager())).toLowerCase(Locale.ROOT);
+                if (label.contains(alias[1]) || pkg.contains(alias[1])) {
+                    int score = alias[0].length() + 100;
+                    if (score > bestLength) { best = info; bestLength = score; }
+                }
+            }
+        }
+        if (best == null) return false;
+        String appLabel = String.valueOf(best.loadLabel(getPackageManager()));
+        launchPackage(best.activityInfo.packageName);
+        addLine("ARCHER", appLabel + " খুলছি।");
+        return true;
+    }
+
     private boolean isOpenAppCommand(String c) {
         return c.startsWith("open ") || c.startsWith("launch ")
                 || c.startsWith("ওপেন ") || c.startsWith("খোলো ")
                 || c.startsWith("খুলে দাও ") || c.startsWith("চালু কর ")
-                || c.startsWith("অ্যাপ খোলো ") || c.equals("open app")
-                || c.equals("show apps") || c.equals("আমার অ্যাপ দেখাও")
-                || c.equals("ইনস্টল করা অ্যাপ দেখাও");
+                || c.startsWith("অ্যাপ খোলো ") || c.endsWith(" খোলো")
+                || c.endsWith(" খুলে দাও") || c.endsWith(" ওপেন কর")
+                || c.endsWith(" open") || c.endsWith(" চালু কর")
+                || c.equals("open app") || c.equals("show apps")
+                || c.equals("আমার অ্যাপ দেখাও") || c.equals("ইনস্টল করা অ্যাপ দেখাও");
     }
 
     private String extractAppName(String c) {
