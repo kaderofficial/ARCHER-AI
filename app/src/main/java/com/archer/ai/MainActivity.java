@@ -129,112 +129,126 @@ public class MainActivity extends Activity {
         Button b = new Button(this); b.setText(value); b.setTextColor(Color.WHITE);
         b.setTextSize(12); b.setBackground(bg(Color.rgb(10,48,76), Color.rgb(44,192,240))); return b;
     }
+    private GradientDrawable gradient(int top, int bottom, int stroke) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{top, bottom});
+        d.setCornerRadius(30);
+        if (stroke != 0) d.setStroke(1, stroke);
+        return d;
+    }
+
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(1);
-        root.setPadding(16, 12, 16, 10);
-        root.setBackgroundColor(Color.rgb(3, 9, 22));
+        root.setPadding(18, 12, 18, 10);
+        root.setBackgroundColor(Color.rgb(3, 4, 17));
         setContentView(root);
 
-        TextView brand = label("A R C H E R   //   A I", 22, Color.rgb(75, 225, 255));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = label("ARCHER", 22, Color.WHITE);
         brand.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
-        root.addView(brand, new LinearLayout.LayoutParams(-1, 42));
-        root.addView(label("CYBER COMMAND CENTER  •  PERSONAL AI", 10, Color.rgb(130, 190, 215)),
-                new LinearLayout.LayoutParams(-1, 22));
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(brand, new LinearLayout.LayoutParams(0, 42, 1));
+        TextView aiTag = label("✦  AI ASSISTANT", 10, Color.rgb(190, 174, 255));
+        aiTag.setBackground(bg(Color.rgb(28, 22, 67), Color.rgb(94, 75, 185)));
+        aiTag.setPadding(12, 4, 12, 4);
+        top.addView(aiTag, new LinearLayout.LayoutParams(-2, 32));
+        root.addView(top);
+
+        TextView greeting = label("YOUR PERSONAL AI COMPANION", 10, Color.rgb(150, 143, 196));
+        greeting.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        root.addView(greeting, new LinearLayout.LayoutParams(-1, 24));
 
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(1);
         hero.setGravity(Gravity.CENTER);
-        GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.rgb(5, 29, 53), Color.rgb(3, 12, 29)});
-        heroBg.setCornerRadius(28);
-        heroBg.setStroke(1, Color.rgb(20, 115, 155));
-        hero.setBackground(heroBg);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, 142);
-        hp.setMargins(0, 8, 0, 8);
+        hero.setBackground(gradient(Color.rgb(35, 24, 91), Color.rgb(9, 13, 43), Color.rgb(105, 83, 207)));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, 174);
+        hp.setMargins(0, 8, 0, 10);
         root.addView(hero, hp);
 
-        TextView orb = label("A", 44, Color.WHITE);
-        orb.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
-        GradientDrawable orbBg = new GradientDrawable();
+        TextView orb = label("✦", 42, Color.WHITE);
+        orb.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        GradientDrawable orbBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(117, 100, 255), Color.rgb(36, 196, 255), Color.rgb(43, 31, 116)});
         orbBg.setShape(GradientDrawable.OVAL);
-        orbBg.setColor(Color.rgb(7, 55, 83));
-        orbBg.setStroke(3, Color.rgb(55, 225, 255));
+        orbBg.setStroke(3, Color.rgb(194, 182, 255));
         orb.setBackground(orbBg);
-        hero.addView(orb, new LinearLayout.LayoutParams(88, 88));
-        ObjectAnimator pulse = ObjectAnimator.ofFloat(orb, "alpha", 0.55f, 1f);
-        pulse.setDuration(1100);
-        pulse.setRepeatMode(ValueAnimator.REVERSE);
-        pulse.setRepeatCount(ValueAnimator.INFINITE);
-        pulse.start();
-        ObjectAnimator breatheX = ObjectAnimator.ofFloat(orb, "scaleX", 0.94f, 1.06f);
-        breatheX.setDuration(1500);
-        breatheX.setRepeatMode(ValueAnimator.REVERSE);
-        breatheX.setRepeatCount(ValueAnimator.INFINITE);
-        breatheX.start();
-        ObjectAnimator breatheY = ObjectAnimator.ofFloat(orb, "scaleY", 0.94f, 1.06f);
-        breatheY.setDuration(1500);
-        breatheY.setRepeatMode(ValueAnimator.REVERSE);
-        breatheY.setRepeatCount(ValueAnimator.INFINITE);
-        breatheY.start();
+        hero.addView(orb, new LinearLayout.LayoutParams(82, 82));
+        ObjectAnimator pulse = ObjectAnimator.ofFloat(orb, "alpha", 0.72f, 1f);
+        pulse.setDuration(1200); pulse.setRepeatMode(ValueAnimator.REVERSE);
+        pulse.setRepeatCount(ValueAnimator.INFINITE); pulse.start();
+        ObjectAnimator scale = ObjectAnimator.ofFloat(orb, "scaleX", 0.94f, 1.06f);
+        scale.setDuration(1500); scale.setRepeatMode(ValueAnimator.REVERSE);
+        scale.setRepeatCount(ValueAnimator.INFINITE); scale.start();
+        ObjectAnimator scaleY = ObjectAnimator.ofFloat(orb, "scaleY", 0.94f, 1.06f);
+        scaleY.setDuration(1500); scaleY.setRepeatMode(ValueAnimator.REVERSE);
+        scaleY.setRepeatCount(ValueAnimator.INFINITE); scaleY.start();
 
-        status = label("● SYSTEM ONLINE  /  READY", 11, Color.rgb(83, 245, 190));
-        root.addView(status, new LinearLayout.LayoutParams(-1, 28));
+        TextView heroTitle = label("How can I help you today?", 17, Color.WHITE);
+        heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams htp = new LinearLayout.LayoutParams(-1, 30);
+        htp.setMargins(0, 5, 0, 0);
+        hero.addView(heroTitle, htp);
+        hero.addView(label("Chat, speak, and explore with ARCHER", 10, Color.rgb(195, 190, 231)));
 
-        LinearLayout metrics = new LinearLayout(this);
-        metrics.setOrientation(0);
-        metrics.setGravity(Gravity.CENTER);
-        addMetric(metrics, "VOICE LINK", "READY", Color.rgb(75, 225, 255));
-        addMetric(metrics, "AI CORE", prefs.getString(API_KEY, "").isEmpty() ? "LOCAL MODE" : "CONNECTED",
-                Color.rgb(93, 240, 175));
-        addMetric(metrics, "SECURITY", "ON-DEVICE", Color.rgb(135, 190, 255));
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, 62);
-        mp.setMargins(0, 2, 0, 6);
-        root.addView(metrics, mp);
+        status = label("●  ONLINE  •  READY", 10, Color.rgb(115, 241, 205));
+        status.setBackground(bg(Color.rgb(12, 28, 43), Color.rgb(39, 94, 112)));
+        root.addView(status, new LinearLayout.LayoutParams(-1, 30));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER);
+        Button voice = makeButton("🎙  TALK TO ARCHER");
+        Button setup = makeButton("⚙  AI SETUP");
+        voice.setBackground(gradient(Color.rgb(89, 68, 194), Color.rgb(43, 35, 112), Color.rgb(130, 111, 255)));
+        setup.setBackground(gradient(Color.rgb(35, 42, 83), Color.rgb(18, 23, 51), Color.rgb(76, 85, 145)));
+        actions.addView(voice, new LinearLayout.LayoutParams(0, 48, 1));
+        LinearLayout.LayoutParams setupParams = new LinearLayout.LayoutParams(0, 48, 1);
+        setupParams.setMargins(8, 0, 0, 0);
+        actions.addView(setup, setupParams);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, 48);
+        actionsParams.setMargins(0, 8, 0, 8);
+        root.addView(actions, actionsParams);
+        voice.setOnClickListener(v -> startVoice());
+        setup.setOnClickListener(v -> showKeyDialog());
+
+        TextView chatHeading = label("  CONVERSATION", 10, Color.rgb(183, 174, 229));
+        chatHeading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        root.addView(chatHeading, new LinearLayout.LayoutParams(-1, 24));
 
         ScrollView scroll = new ScrollView(this);
         log = new LinearLayout(this);
         log.setOrientation(1);
         log.setPadding(10, 8, 10, 8);
-        log.setBackground(bg(Color.rgb(5, 18, 35), Color.rgb(19, 91, 126)));
+        log.setBackground(gradient(Color.rgb(15, 17, 43), Color.rgb(7, 10, 28), Color.rgb(53, 48, 103)));
         scroll.addView(log);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
-        sp.setMargins(0, 4, 0, 8);
+        sp.setMargins(0, 2, 0, 8);
         root.addView(scroll, sp);
-        addLine("ARCHER", "Cyber command center online. বাংলায় কথা বলুন অথবা কমান্ড লিখুন।");
+        addLine("ARCHER", "আমি প্রস্তুত। বাংলায় কথা বলুন অথবা নিচে লিখুন।");
 
         LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         input = new EditText(this);
         input.setSingleLine(true);
         input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.rgb(125, 160, 180));
-        input.setHint("Ask ARCHER anything...");
-        input.setPadding(12, 0, 12, 0);
-        input.setBackground(bg(Color.rgb(8, 27, 46), Color.rgb(35, 145, 185)));
+        input.setHintTextColor(Color.rgb(143, 139, 180));
+        input.setHint("Message ARCHER...");
+        input.setPadding(14, 0, 12, 0);
+        input.setBackground(bg(Color.rgb(17, 19, 46), Color.rgb(77, 69, 143)));
         row.addView(input, new LinearLayout.LayoutParams(0, 50, 1));
         send = makeButton("SEND");
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(82, 50);
-        bp.setMargins(7, 0, 0, 0);
-        row.addView(send, bp);
+        send.setBackground(gradient(Color.rgb(103, 78, 222), Color.rgb(54, 42, 139), Color.rgb(151, 132, 255)));
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(78, 50);
+        sendParams.setMargins(7, 0, 0, 0);
+        row.addView(send, sendParams);
         root.addView(row);
         send.setOnClickListener(v -> sendTyped());
         input.setOnEditorActionListener((v, a, e) -> { sendTyped(); return true; });
 
-        LinearLayout actions = new LinearLayout(this);
-        Button voice = makeButton("🎙  VOICE");
-        Button setup = makeButton("⚙  AI SETUP");
-        actions.addView(voice, new LinearLayout.LayoutParams(0, 48, 1));
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, 48, 1);
-        ap.setMargins(8, 0, 0, 0);
-        actions.addView(setup, ap);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, 48);
-        rp.setMargins(0, 7, 0, 0);
-        root.addView(actions, rp);
-        voice.setOnClickListener(v -> startVoice());
-        setup.setOnClickListener(v -> showKeyDialog());
-
-        TextView credit = label("DEVELOPED BY  ABDUL KADIR", 9, Color.rgb(90, 145, 170));
-        root.addView(credit, new LinearLayout.LayoutParams(-1, 20));
+        TextView credit = label("DEVELOPED BY  ABDUL KADIR", 9, Color.rgb(126, 119, 171));
+        root.addView(credit, new LinearLayout.LayoutParams(-1, 22));
     }
 
     private void addMetric(LinearLayout parent, String heading, String value, int accent) {
