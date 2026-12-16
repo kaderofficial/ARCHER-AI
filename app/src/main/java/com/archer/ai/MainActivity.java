@@ -257,8 +257,36 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> sendTyped());
         input.setOnEditorActionListener((v, a, e) -> { sendTyped(); return true; });
 
-        TextView credit = label("DEVELOPED BY  ABDUL KADIR", 9, Color.rgb(126, 119, 171));
-        root.addView(credit, new LinearLayout.LayoutParams(-1, 22));
+        LinearLayout creditBar = new LinearLayout(this);
+        creditBar.setGravity(Gravity.CENTER);
+        creditBar.setOrientation(LinearLayout.HORIZONTAL);
+        creditBar.setPadding(0, 5, 0, 2);
+
+        TextView developerIcon = label("AK", 21, Color.WHITE);
+        developerIcon.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        GradientDrawable developerIconBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(91, 75, 220), Color.rgb(19, 166, 205)});
+        developerIconBg.setShape(GradientDrawable.OVAL);
+        developerIconBg.setStroke(2, Color.rgb(143, 218, 255));
+        developerIcon.setBackground(developerIconBg);
+        creditBar.addView(developerIcon, new LinearLayout.LayoutParams(48, 48));
+
+        LinearLayout creditText = new LinearLayout(this);
+        creditText.setOrientation(LinearLayout.VERTICAL);
+        creditText.setGravity(Gravity.CENTER_VERTICAL);
+        TextView creditTitle = label("DEVELOPED BY", 9, Color.rgb(151, 151, 194));
+        creditTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        TextView creditName = label("ABDUL KADIR", 15, Color.rgb(226, 220, 255));
+        creditName.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        creditName.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        creditText.addView(creditTitle);
+        creditText.addView(creditName);
+        LinearLayout.LayoutParams creditTextParams = new LinearLayout.LayoutParams(-2, 48);
+        creditTextParams.setMargins(10, 0, 0, 0);
+        creditBar.addView(creditText, creditTextParams);
+
+        root.addView(creditBar, new LinearLayout.LayoutParams(-1, 54));
     }
 
     private void addMetric(LinearLayout parent, String heading, String value, int accent) {
