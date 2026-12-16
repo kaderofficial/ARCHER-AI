@@ -27,7 +27,7 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 4101, REQ_SPEECH = 4102;
     private static final String PREFS = "archer_settings", API_KEY = "gemini_api_key";
-    private static final String MODEL = "gemini-3.5-flash";
+    private static final String MODEL = "gemini-3.5-flash-lite";
     private LinearLayout log;
     private TextToSpeech tts;
     private TextView status;
