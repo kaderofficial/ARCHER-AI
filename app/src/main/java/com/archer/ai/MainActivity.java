@@ -12,6 +12,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.graphics.Color;
@@ -46,6 +48,7 @@ public class MainActivity extends Activity {
     private boolean bengaliTtsAvailable = false;
     private boolean autoListenEnabled = true;
     private boolean recognizerActive = false;
+    private SpeechRecognizer speechRecognizer;
     private final Handler voiceHandler = new Handler(Looper.getMainLooper());
     private final Runnable restartVoice = () -> { if (autoListenEnabled && !isFinishing() && !recognizerActive) launchSpeech(); };
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -406,36 +409,69 @@ public class MainActivity extends Activity {
         launchSpeech();
     }
     private void launchSpeech() {
-        if (!autoListenEnabled || recognizerActive || isFinishing()) return;
-        Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT,"আর্চারকে বাংলায় বলুন"); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3);
+        if (!autoListenEnabled || recognizerActive || isFinishing()
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.setText("SPEECH SERVICE UNAVAILABLE");
+            addLine("ARCHER", "Speech recognition service পাওয়া যাচ্ছে না। Google Speech Services চালু করুন।");
+            return;
+        }
         try {
-            Intent google=new Intent(i); google.setPackage("com.google.android.googlequicksearchbox");
-            Intent launch=google.resolveActivity(getPackageManager())!=null?google:i;
-            if(launch.resolveActivity(getPackageManager())==null){addLine("ARCHER","No speech recognition service found.");return;}
-            status.setText("🎙  ARCHER IS LISTENING...");
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {
+                        status.setText("🎙  ARCHER IS LISTENING...");
+                    }
+                    @Override public void onBeginningOfSpeech() {
+                        status.setText("🎙  HEARING YOU...");
+                    }
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+                    @Override public void onEndOfSpeech() {
+                        status.setText("PROCESSING VOICE...");
+                    }
+                    @Override public void onError(int error) {
+                        recognizerActive = false;
+                        if (autoListenEnabled && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            scheduleVoiceRestart();
+                        } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            autoListenEnabled = false;
+                            status.setText("MICROPHONE PERMISSION REQUIRED");
+                        }
+                    }
+                    @Override public void onResults(Bundle results) {
+                        recognizerActive = false;
+                        ArrayList<String> matches = results == null ? null
+                                : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        if (matches != null && !matches.isEmpty()) {
+                            handle(matches.get(0));
+                        } else {
+                            addLine("ARCHER", "কথা বুঝতে পারিনি। আবার বলুন।");
+                        }
+                        scheduleVoiceRestart();
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) {}
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+            }
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             recognizerActive = true;
-            startActivityForResult(launch,REQ_SPEECH);
-        } catch(Exception e){recognizerActive = false; addLine("ARCHER","Voice error: "+e.getMessage()); scheduleVoiceRestart();}
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            recognizerActive = false;
+            addLine("ARCHER", "Voice error: " + e.getMessage());
+            scheduleVoiceRestart();
+        }
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g) {
         super.onRequestPermissionsResult(r,p,g);
         if(r==REQ_AUDIO){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)startAutoVoice();else { autoListenEnabled = false; addLine("ARCHER","Microphone permission না দিলে auto voice চালু হবে না। Android Settings থেকে permission দিন।"); }}
-    }
-    @Override protected void onActivityResult(int r,int result,Intent data) {
-        super.onActivityResult(r,result,data);
-        if (r == REQ_SPEECH) {
-            recognizerActive = false;
-            status.setText("SYSTEM ONLINE  •  READY");
-            if (result == RESULT_OK && data != null) {
-                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (matches != null && !matches.isEmpty()) handle(matches.get(0));
-                else addLine("ARCHER", "কথা বুঝতে পারিনি। আবার বলুন।");
-            }
-            scheduleVoiceRestart();
-        }
     }
     private void scheduleVoiceRestart() {
         voiceHandler.removeCallbacks(restartVoice);
@@ -452,6 +488,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() {
         voiceHandler.removeCallbacks(restartVoice);
+        if (speechRecognizer != null) {
+            try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+        }
+        recognizerActive = false;
         super.onPause();
     }
 
@@ -631,5 +671,5 @@ public class MainActivity extends Activity {
             finally{if(conn!=null)conn.disconnect();}
         });
     }
-    @Override protected void onDestroy(){autoListenEnabled=false;voiceHandler.removeCallbacksAndMessages(null);worker.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
+    @Override protected void onDestroy(){autoListenEnabled=false;voiceHandler.removeCallbacksAndMessages(null);if(speechRecognizer!=null){speechRecognizer.destroy();speechRecognizer=null;}worker.shutdownNow();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();}
 }
