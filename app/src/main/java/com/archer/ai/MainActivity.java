@@ -13,6 +13,10 @@ import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
@@ -137,12 +141,77 @@ public class MainActivity extends Activity {
         return d;
     }
 
+
+    // Animated neon aurora background behind the interactive dashboard.
+    private class AnimatedBackgroundView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ValueAnimator animator;
+        private float phase = 0f;
+        private final float density;
+
+        AnimatedBackgroundView(Activity activity) {
+            super(activity);
+            density = getResources().getDisplayMetrics().density;
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(9000L);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setRepeatMode(ValueAnimator.REVERSE);
+            animator.addUpdateListener(a -> {
+                phase = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!animator.isStarted()) animator.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            animator.cancel();
+            super.onDetachedFromWindow();
+        }
+
+        private void glow(Canvas canvas, float x, float y, float radius, int color, float alpha) {
+            paint.setAlpha((int) (255f * alpha));
+            paint.setShader(new RadialGradient(x, y, radius,
+                    new int[]{color, color & 0x00FFFFFF, Color.TRANSPARENT},
+                    new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(x, y, radius, paint);
+            paint.setShader(null);
+            paint.setAlpha(255);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            canvas.drawColor(Color.rgb(3, 4, 17));
+            float p = phase * (float) Math.PI * 2f;
+            glow(canvas, w * (0.18f + 0.10f * (float)Math.sin(p)),
+                    h * (0.22f + 0.08f * (float)Math.cos(p)),
+                    230f * density, Color.rgb(57, 48, 190), 0.34f);
+            glow(canvas, w * (0.82f + 0.08f * (float)Math.cos(p * 0.8f)),
+                    h * (0.62f + 0.10f * (float)Math.sin(p * 0.8f)),
+                    260f * density, Color.rgb(0, 139, 177), 0.27f);
+            glow(canvas, w * (0.50f + 0.18f * (float)Math.sin(p * 0.45f)),
+                    h * (0.92f + 0.04f * (float)Math.cos(p)),
+                    190f * density, Color.rgb(91, 44, 164), 0.20f);
+            paint.setShader(null);
+        }
+    }
+
     private void buildUi() {
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Color.rgb(3, 4, 17));
+        screen.addView(new AnimatedBackgroundView(this), new FrameLayout.LayoutParams(-1, -1));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(1);
         root.setPadding(18, 12, 18, 10);
-        root.setBackgroundColor(Color.rgb(3, 4, 17));
-        setContentView(root);
+        root.setBackgroundColor(Color.TRANSPARENT);
+        screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screen);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
