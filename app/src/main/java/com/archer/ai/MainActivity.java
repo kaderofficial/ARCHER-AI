@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
         else if(c.contains("time")) answer="The current time is "+java.text.DateFormat.getTimeInstance().format(new Date());
         else if(c.equals("open settings")||c.equals("open android settings")) {
             answer="Opening Android settings."; try{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}catch(Exception ignored){}
-        } else if(c.equals("clear chat")) { log.removeAllViews(); history.put(new JSONObject().put("role","user").put("parts",new JSONArray().put(new JSONObject().put("text","Start a new conversation.")))); answer="Chat display cleared."; }
+        } else if(c.equals("clear chat")) { log.removeAllViews(); while(history.length()>0) history.remove(0); answer="Chat display cleared. A new conversation is ready."; }
         if(answer!=null){addLine("ARCHER",answer);speak(answer);} else askGemini(command);
     }
     private void speak(String s){if(tts!=null)tts.speak(s,TextToSpeech.QUEUE_FLUSH,null,"archer_reply");}
