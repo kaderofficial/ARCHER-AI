@@ -164,18 +164,18 @@ public class MainActivity extends Activity {
         hero.setOrientation(1);
         hero.setGravity(Gravity.CENTER);
         hero.setBackground(gradient(Color.rgb(35, 24, 91), Color.rgb(9, 13, 43), Color.rgb(105, 83, 207)));
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, 174);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, 218);
         hp.setMargins(0, 8, 0, 10);
         root.addView(hero, hp);
 
-        TextView orb = label("✦", 42, Color.WHITE);
+        TextView orb = label("✦", 58, Color.WHITE);
         orb.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         GradientDrawable orbBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.rgb(117, 100, 255), Color.rgb(36, 196, 255), Color.rgb(43, 31, 116)});
         orbBg.setShape(GradientDrawable.OVAL);
         orbBg.setStroke(3, Color.rgb(194, 182, 255));
         orb.setBackground(orbBg);
-        hero.addView(orb, new LinearLayout.LayoutParams(82, 82));
+        hero.addView(orb, new LinearLayout.LayoutParams(124, 124));
         ObjectAnimator pulse = ObjectAnimator.ofFloat(orb, "alpha", 0.72f, 1f);
         pulse.setDuration(1200); pulse.setRepeatMode(ValueAnimator.REVERSE);
         pulse.setRepeatCount(ValueAnimator.INFINITE); pulse.start();
