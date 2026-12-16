@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // Keep the display awake while ARCHER is open and listening.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         getWindow().setStatusBarColor(Color.rgb(4,12,28));
         getWindow().setNavigationBarColor(Color.rgb(4,12,28));
