@@ -51,18 +51,44 @@ public class MainActivity extends Activity {
                 int languageResult = tts.setLanguage(new Locale("bn", "BD"));
                 bengaliTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE;
                 if (bengaliTtsAvailable) {
-                    Voice female = findFemaleBengaliVoice();
+                    Voice female = getSavedOrFemaleBengaliVoice();
                     if (female != null && tts.setVoice(female) == TextToSpeech.SUCCESS) {
-                        tts.setSpeechRate(0.92f);
-                        tts.setPitch(1.08f);
-                        runOnUiThread(() -> addLine("ARCHER", "বাংলা Female voice selected: " + female.getName()));
+                        tts.setSpeechRate(prefs.getFloat("tts_speech_rate", 0.92f));
+                        tts.setPitch(prefs.getFloat("tts_pitch", 1.08f));
+                        runOnUiThread(() -> addLine("ARCHER", "Saved Bengali voice active: " + female.getName()));
                     } else {
-                        runOnUiThread(() -> addLine("ARCHER", "এই TTS engine-এ আলাদা Bengali Female voice পাওয়া যায়নি। Google Speech Services-এর Bengali voice list পরীক্ষা করুন; অ্যাপ আর নিজে থেকে male voice বেছে নেবে না।"));
+                        runOnUiThread(() -> addLine("ARCHER", "এই TTS engine-এ Bengali Female voice পাওয়া যায়নি। Android Text-to-speech settings থেকে Bengali female voice ইনস্টল করুন।"));
                     }
                 } else runOnUiThread(() -> addLine("ARCHER", "বাংলা ভয়েস ডেটা পাওয়া যায়নি। Android Text-to-speech voice data থেকে Bengali voice ইনস্টল করুন।"));
             } else runOnUiThread(() -> addLine("ARCHER", "বাংলা Text-to-speech চালু করা যায়নি। Android TTS engine পরীক্ষা করুন।"));
         });
         buildUi();
+    }
+
+    // Restore the previously selected Bengali female voice; otherwise select and save one.
+    private Voice getSavedOrFemaleBengaliVoice() {
+        if (android.os.Build.VERSION.SDK_INT < 21 || tts == null) return null;
+        try {
+            Set<Voice> voices = tts.getVoices();
+            if (voices == null) return null;
+            String savedName = prefs.getString("tts_voice_name", "");
+            if (!savedName.isEmpty()) {
+                for (Voice voice : voices) {
+                    if (savedName.equals(voice.getName())
+                            && voice.getLocale() != null
+                            && "bn".equalsIgnoreCase(voice.getLocale().getLanguage())) {
+                        return voice;
+                    }
+                }
+            }
+            Voice selected = findFemaleBengaliVoice();
+            if (selected != null) {
+                prefs.edit().putString("tts_voice_name", selected.getName())
+                        .putFloat("tts_speech_rate", 0.92f)
+                        .putFloat("tts_pitch", 1.08f).apply();
+            }
+            return selected;
+        } catch (Exception ignored) { return null; }
     }
 
     // Pick an explicitly female-labelled Bengali voice exposed by the installed TTS engine.
