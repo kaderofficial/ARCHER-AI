@@ -214,9 +214,12 @@ public class MainActivity extends Activity {
         setup.setOnClickListener(v -> showKeyDialog());
 
         Button apps = makeButton("▦  MY INSTALLED APPS");
+        apps.setTextSize(20);
+        apps.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+        apps.setPadding(12, 8, 12, 8);
         apps.setBackground(gradient(Color.rgb(12, 65, 77), Color.rgb(8, 37, 55), Color.rgb(44, 192, 240)));
-        LinearLayout.LayoutParams appsParams = new LinearLayout.LayoutParams(-1, 44);
-        appsParams.setMargins(0, 0, 0, 8);
+        LinearLayout.LayoutParams appsParams = new LinearLayout.LayoutParams(-1, 64);
+        appsParams.setMargins(0, 0, 0, 10);
         root.addView(apps, appsParams);
         apps.setOnClickListener(v -> showInstalledAppsDialog());
 
