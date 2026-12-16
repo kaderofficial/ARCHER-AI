@@ -536,11 +536,20 @@ public class MainActivity extends Activity {
     private void handle(String command) {
         addLine("YOU",command); String c=command.toLowerCase(Locale.ROOT).trim(); String answer=null;
         if(c.equals("hello")||c.equals("hi")||c.startsWith("hello ")) answer="হ্যালো! আমি কীভাবে আপনাকে সাহায্য করতে পারি?";
+        else if (isShowAppsCommand(c)) {
+            showInstalledAppsDialog();
+            answer="আপনার ইনস্টল করা অ্যাপগুলোর তালিকা খুলেছি। যে অ্যাপটি চান সেটিতে চাপ দিন।";
+        }
         else if (isOpenAppCommand(c)) {
             if (!openAppFromVoiceCommand(c)) {
                 String appName = extractAppName(c);
-                if (appName.isEmpty()) { showInstalledAppsDialog(); answer="আপনার ইনস্টল করা অ্যাপগুলোর তালিকা খুলেছি।"; }
-                else { addLine("ARCHER", "‘" + appName + "’ অ্যাপটি ইনস্টল করা আছে কি না খুঁজে পাচ্ছি না। MY INSTALLED APPS তালিকা থেকে খুলুন।"); return; }
+                if (appName.isEmpty()) {
+                    showInstalledAppsDialog();
+                    answer="ইনস্টল করা অ্যাপের তালিকা খুলেছি।";
+                } else {
+                    addLine("ARCHER", "‘" + appName + "’ অ্যাপটি খুঁজে পাইনি। অ্যাপের নাম স্পষ্ট করে বলুন, যেমন Open YouTube।");
+                    return;
+                }
             } else return;
         }
         else if(c.contains("time")) answer="এখন সময় "+new java.text.SimpleDateFormat("hটা mmমিনিট",new Locale("bn","BD")).format(new Date())+"।";
@@ -656,6 +665,18 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private boolean isShowAppsCommand(String c) {
+        String s = c.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N} ]", " ")
+                .replaceAll("\\s+", " ").trim();
+        return s.equals("show apps") || s.equals("my installed apps")
+                || s.equals("open my installed apps") || s.equals("open installed apps")
+                || s.equals("আমার অ্যাপ দেখাও") || s.equals("ইনস্টল করা অ্যাপ দেখাও")
+                || s.equals("আমার ইনস্টল করা অ্যাপ দেখাও")
+                || s.equals("মাই ইনস্টল অ্যাপ") || s.equals("মাই ইনস্টলড অ্যাপ")
+                || s.equals("মাই ইনস্টল অ্যাপস") || s.equals("ইনস্টল অ্যাপ দেখাও")
+                || s.equals("সব অ্যাপ দেখাও") || s.equals("সব অ্যাপ খোলো");
+    }
+
     private boolean isOpenAppCommand(String c) {
         return c.startsWith("open ") || c.startsWith("launch ")
                 || c.startsWith("ওপেন ") || c.startsWith("খোলো ")
@@ -663,14 +684,15 @@ public class MainActivity extends Activity {
                 || c.startsWith("অ্যাপ খোলো ") || c.endsWith(" খোলো")
                 || c.endsWith(" খুলে দাও") || c.endsWith(" ওপেন কর")
                 || c.endsWith(" open") || c.endsWith(" চালু কর")
-                || c.equals("open app") || c.equals("show apps")
-                || c.equals("আমার অ্যাপ দেখাও") || c.equals("ইনস্টল করা অ্যাপ দেখাও");
+                || c.equals("open app") || isShowAppsCommand(c);
     }
 
     private String extractAppName(String c) {
         String[] prefixes = {"open app ", "open ", "launch ", "ওপেন ",
                 "খুলে দাও ", "খোলো ", "চালু কর ", "অ্যাপ খোলো "};
         for (String prefix : prefixes) if (c.startsWith(prefix)) return c.substring(prefix.length()).trim();
+        String[] suffixes = {" খোলো", " খুলে দাও", " ওপেন কর", " open", " চালু কর"};
+        for (String suffix : suffixes) if (c.endsWith(suffix)) return c.substring(0, c.length() - suffix.length()).trim();
         return "";
     }
 
