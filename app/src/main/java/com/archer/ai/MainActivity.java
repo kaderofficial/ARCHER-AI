@@ -347,23 +347,57 @@ public class MainActivity extends Activity {
 
     private void showInstalledAppsDialog() {
         List<android.content.pm.ResolveInfo> apps = getLaunchableApps();
-        ArrayList<String> labels = new ArrayList<>();
-        ArrayList<String> packages = new ArrayList<>();
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(12, 8, 12, 8);
+        int count = 0;
         for (android.content.pm.ResolveInfo info : apps) {
             String pkg = info.activityInfo.packageName;
             if (getPackageName().equals(pkg)) continue;
-            labels.add(String.valueOf(info.loadLabel(getPackageManager())));
-            packages.add(pkg);
+            count++;
+
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(12, 8, 12, 8);
+            item.setBackground(bg(Color.rgb(14, 28, 54), Color.rgb(42, 105, 143)));
+
+            ImageView appIcon = new ImageView(this);
+            appIcon.setImageDrawable(info.loadIcon(getPackageManager()));
+            appIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(52, 52);
+            iconParams.setMargins(0, 0, 16, 0);
+            item.addView(appIcon, iconParams);
+
+            TextView appName = label(String.valueOf(info.loadLabel(getPackageManager())),
+                    17, Color.WHITE);
+            appName.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            appName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            item.addView(appName, new LinearLayout.LayoutParams(0, 56, 1));
+
+            TextView openMark = label("OPEN  ›", 11, Color.rgb(75, 218, 244));
+            openMark.setTypeface(Typeface.DEFAULT_BOLD);
+            item.addView(openMark, new LinearLayout.LayoutParams(-2, 56));
+
+            LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, 72);
+            itemParams.setMargins(0, 4, 0, 4);
+            list.addView(item, itemParams);
+            item.setOnClickListener(v -> launchPackage(pkg));
         }
-        if (labels.isEmpty()) {
+        if (count == 0) {
             addLine("ARCHER", "খোলার মতো অন্য কোনো ইনস্টল করা অ্যাপ পাওয়া যায়নি।");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("আপনার ইনস্টল করা অ্যাপ")
-                .setItems(labels.toArray(new String[0]), (dialog, which) -> launchPackage(packages.get(which)))
-                .setNegativeButton("CLOSE", null).show();
-    }
 
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(list);
+        new AlertDialog.Builder(this)
+                .setTitle("MY INSTALLED APPS  •  " + count)
+                .setView(scroll)
+                .setNegativeButton("CLOSE", null)
+                .show();
+    }
     private boolean isOpenAppCommand(String c) {
         return c.startsWith("open ") || c.startsWith("launch ")
                 || c.startsWith("ওপেন ") || c.startsWith("খোলো ")
